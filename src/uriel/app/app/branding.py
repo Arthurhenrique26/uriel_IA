@@ -1,0 +1,13 @@
+APP_NAME = "Uriel"
+APP_NAME_UPPER = APP_NAME.upper()
+APP_VERSION = "1.0.0"
+APP_REMOTE_TITLE = "Uriel Remote"
+APP_CAD_TITLE = "Uriel CAD Viewer"
+APP_STARTUP_SHORTCUT = "UrielStartup.cmd"
+APP_USER_AGENT = "UrielAssistente/1.0 (local)"
+APP_TUTORIAL_TITLE = "Tutorial Uriel"
+APP_TOKEN_STORAGE_KEY = "uriel_token"
+APP_LEGACY_TOKEN_STORAGE_KEY = "uriel_token"
+APP_WEB_URL_DEFAULT = "http://localhost:3000"
+APP_THEME_ACCENT = "#39d6c8"
+APP_THEME_INFO = "#4a8cff"
