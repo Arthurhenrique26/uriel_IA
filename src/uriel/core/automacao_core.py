@@ -1,5 +1,6 @@
 ﻿import webbrowser
 import subprocess
+import shlex
 import shutil
 import urllib.parse
 import re
@@ -745,7 +746,10 @@ def _executar_app(alvo):
         if os.path.exists(alvo):
             os.startfile(alvo)
             return True, ""
-        subprocess.Popen(alvo, shell=True)
+        try:
+            subprocess.Popen(shlex.split(alvo, posix=False), shell=False)
+        except FileNotFoundError:
+            os.startfile(alvo)
         return True, ""
     except Exception as e:
         return False, str(e)

@@ -1,6 +1,7 @@
 ﻿import json
 import ipaddress
 import os
+import secrets
 import socket
 import threading
 from datetime import datetime, timezone
@@ -173,7 +174,7 @@ def _resolver_host_api() -> str:
     host_env = os.getenv("URIEL_API_HOST", "").strip()
     if host_env:
         return host_env
-    return "0.0.0.0"
+    return "127.0.0.1"
 
 
 def _resolver_host_qr() -> str:
@@ -196,19 +197,38 @@ def _montar_url_conexao_remota() -> str:
     return f"{base}/"
 
 
+_TOKEN_REMOTO_GERADO = ""
+
+
 def _carregar_token_remoto() -> str:
+    global _TOKEN_REMOTO_GERADO
+
     token_env = os.getenv("URIEL_REMOTE_TOKEN", "").strip()
     if token_env:
         return token_env
 
-    token_file = os.getenv("URIEL_REMOTE_TOKEN_FILE", "remote_api_token.txt").strip()
-    if token_file and os.path.exists(token_file):
+    token_file = os.getenv("URIEL_REMOTE_TOKEN_FILE", "").strip() or "remote_api_token.txt"
+    if os.path.exists(token_file):
         try:
             with open(token_file, "r", encoding="utf-8") as f:
-                return f.read().strip()
+                token_salvo = f.read().strip()
         except Exception:
-            return ""
-    return ""
+            token_salvo = ""
+        if token_salvo:
+            return token_salvo
+
+    # A API nunca sobe sem token: gera um e guarda para as proximas execucoes.
+    if not _TOKEN_REMOTO_GERADO:
+        _TOKEN_REMOTO_GERADO = secrets.token_urlsafe(32)
+        try:
+            pasta = os.path.dirname(token_file)
+            if pasta:
+                os.makedirs(pasta, exist_ok=True)
+            with open(token_file, "w", encoding="utf-8") as f:
+                f.write(_TOKEN_REMOTO_GERADO)
+        except Exception:
+            pass
+    return _TOKEN_REMOTO_GERADO
 
 
 def _startup_dir() -> str:

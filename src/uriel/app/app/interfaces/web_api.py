@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import time
 from datetime import datetime, timezone
 from secrets import compare_digest
 from threading import Lock
@@ -231,6 +232,10 @@ HTML_INTERFACE = """
 """
 
 
+MAX_FALHAS_TOKEN = 5
+JANELA_BLOQUEIO_S = 300
+
+
 class ComandoRequest(BaseModel):
     comando: str
     falar: bool = False
@@ -249,6 +254,8 @@ def criar_api_app(
 ) -> FastAPI:
     api_app = FastAPI(title=f"{APP_NAME} Remote API", version="1.0.0")
     token = (token or "").strip()
+    if not token:
+        raise ValueError("A API remota exige um token de autenticacao.")
     event_hub = SyncEventHub()
     api_app.state.event_hub = event_hub
 
@@ -281,11 +288,36 @@ def criar_api_app(
             return token_header
         return (request.headers.get("x-uriel-token") or "").strip()
 
+    falhas_por_ip: Dict[str, list[float]] = {}
+    falhas_lock = Lock()
+
+    def _ip_cliente(client: Any) -> str:
+        return client.host if client else "desconhecido"
+
+    def _bloqueado(ip: str) -> bool:
+        agora = time.monotonic()
+        with falhas_lock:
+            recentes = [t for t in falhas_por_ip.get(ip, []) if agora - t < JANELA_BLOQUEIO_S]
+            falhas_por_ip[ip] = recentes
+            return len(recentes) >= MAX_FALHAS_TOKEN
+
+    def _registrar_falha(ip: str) -> None:
+        with falhas_lock:
+            falhas_por_ip.setdefault(ip, []).append(time.monotonic())
+
+    def _token_valido(token_recebido: str, ip: str) -> bool:
+        if _bloqueado(ip):
+            return False
+        if token_recebido and compare_digest(token_recebido, token):
+            return True
+        _registrar_falha(ip)
+        return False
+
     def _validar_token(request: Request) -> None:
-        if not token:
-            return
-        token_recebido = _extrair_token_request(request)
-        if not token_recebido or not compare_digest(token_recebido, token):
+        ip = _ip_cliente(request.client)
+        if _bloqueado(ip):
+            raise HTTPException(status_code=429, detail="Muitas tentativas. Aguarde alguns minutos.")
+        if not _token_valido(_extrair_token_request(request), ip):
             raise HTTPException(status_code=401, detail="Token invalido ou ausente.")
 
     @api_app.get("/", response_class=HTMLResponse)
@@ -334,7 +366,7 @@ def criar_api_app(
             or (websocket.headers.get("x-uriel-token") or "").strip()
             or (websocket.headers.get("x-uriel-token") or "").strip()
         )
-        if token and (not token_recebido or not compare_digest(token_recebido, token)):
+        if not _token_valido(token_recebido, _ip_cliente(websocket.client)):
             await websocket.close(code=1008)
             return
 
@@ -363,5 +395,5 @@ def criar_api_app(
     return api_app
 
 
-def iniciar_api_remota(api_app: FastAPI, host: str = "0.0.0.0", port: int = 8000) -> None:
+def iniciar_api_remota(api_app: FastAPI, host: str = "127.0.0.1", port: int = 8000) -> None:
     uvicorn.run(api_app, host=host, port=port, log_level="info")
